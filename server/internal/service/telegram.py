@@ -5,6 +5,7 @@ from typing import Any
 
 import httpx
 from loguru import logger
+from socksio.exceptions import SOCKSError
 
 API_URL = "https://api.telegram.org"
 #: How long a call that is not a long poll may take.
@@ -134,7 +135,9 @@ class TelegramGateway:
             async with httpx.AsyncClient(proxy=self._proxy_url, timeout=timeout) as client:
                 response = await client.post(f"{self._base_url}/{method}", json=payload)
                 body = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
+        # The SOCKS library raises its own errors for a broken reply from the proxy: httpx
+        # does not wrap them, and the call is for the caller just one that did not get through.
+        except (httpx.HTTPError, ValueError, SOCKSError) as exc:
             # The address carries the token of the bot: the log gets the method alone.
             logger.warning("Telegram call {} failed: {}", method, type(exc).__name__)
             raise TelegramUnavailable(f"Telegram call {method} failed") from exc

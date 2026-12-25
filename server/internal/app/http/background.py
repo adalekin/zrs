@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 import approck_sqlalchemy_utils.session
 from fastapi import FastAPI
 from loguru import logger
-from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError
 
 from internal.config import settings
 from internal.service.bot import BotListener
@@ -79,8 +79,9 @@ async def forever(step: Callable[[], Awaitable[None]], *, pause: float) -> None:
         except TelegramUnavailable:
             # Logged by the gateway. The messages wait in the database for the next pass.
             await asyncio.sleep(FAILURE_PAUSE_SECONDS)
-        except (SQLAlchemyError, OSError):
-            # The database or the network gave way for a moment: the next pass starts afresh.
+        except Exception:  # noqa: BLE001 - a dead task would take the bot reader down with it
+            # A task that dies takes its work with it until the server is restarted: the
+            # reader of the bot would leave every button unanswered. The next pass starts afresh.
             logger.exception("A background pass failed")
             await asyncio.sleep(FAILURE_PAUSE_SECONDS)
         await asyncio.sleep(pause)

@@ -43,3 +43,30 @@ async def test_a_background_task_starts_its_work_once_the_migrations_have_run(
         if task is not None:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_a_background_task_lives_through_a_pass_that_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def ready() -> None:
+        return None
+
+    monkeypatch.setattr(background, "until_migrated", ready)
+    monkeypatch.setattr(background, "FAILURE_PAUSE_SECONDS", 0.01)
+    passed = asyncio.Event()
+    calls = 0
+
+    async def step() -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("an unexpected failure of a pass")
+        passed.set()
+
+    task = asyncio.create_task(background.forever(step, pause=0.01))
+    try:
+        await asyncio.wait_for(passed.wait(), timeout=5)
+        assert not task.done()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    assert calls == 2

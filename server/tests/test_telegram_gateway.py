@@ -5,6 +5,7 @@ import json
 import httpx
 import pytest
 from pytest_httpx import HTTPXMock
+from socksio.exceptions import ProtocolError
 
 from internal.service.telegram import (
     Blocked,
@@ -90,6 +91,14 @@ async def test_a_broken_connection_may_be_repeated(gateway: TelegramGateway, htt
 
     with pytest.raises(TelegramUnavailable):
         await gateway.send_message(77, "text")
+
+
+async def test_a_broken_reply_from_the_proxy_may_be_repeated(gateway: TelegramGateway, httpx_mock: HTTPXMock) -> None:
+    # The SOCKS library raises this for a reply it cannot parse. It is not an httpx error.
+    httpx_mock.add_exception(ProtocolError("Malformed reply"), url=f"{BASE}/getUpdates")
+
+    with pytest.raises(TelegramUnavailable):
+        await gateway.get_updates(offset=10, wait_seconds=0)
 
 
 async def test_a_failure_does_not_put_the_token_into_the_error(gateway: TelegramGateway, httpx_mock: HTTPXMock) -> None:
